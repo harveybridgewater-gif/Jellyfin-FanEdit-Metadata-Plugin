@@ -12,6 +12,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.FaneditMetadata.Providers;
 
+/// <summary>A poster file and its measured size (0 × 0 when it couldn't be read).</summary>
+public sealed record PosterOption(string Url, int Width, int Height);
+
 /// <summary>Looks records up by id or title, from the store, sidecar pages or the sites.</summary>
 public sealed partial class FaneditService
 {
@@ -21,6 +24,7 @@ public sealed partial class FaneditService
     private readonly SiteClient _client;
     private readonly FaneditStore _store;
     private readonly ILogger<FaneditService> _logger;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Checked, PosterOption? Option)> _posterSizes = new(StringComparer.OrdinalIgnoreCase);
 
     public FaneditService(SiteClient client, FaneditStore store, ILogger<FaneditService> logger)
     {
@@ -40,6 +44,81 @@ public sealed partial class FaneditService
 
     public static bool LiveEnabled(FaneditSource source) =>
         source == FaneditSource.Ifdb ? Plugin.Config.IfdbLiveFetch : Plugin.Config.MrdbLiveFetch;
+
+    /// <summary>
+    /// Gets the record's poster files, largest first. When a page offers several (MoviesRemastered
+    /// does, and which one is biggest varies by fanedit) each is downloaded once and measured;
+    /// sizes are remembered for a day. Files that don't exist are left out.
+    /// </summary>
+    public async Task<IReadOnlyList<PosterOption>> GetPosterOptionsAsync(FaneditRecord record, CancellationToken cancellationToken)
+    {
+        var candidates = new List<string>();
+        void Add(string? url)
+        {
+            if (!string.IsNullOrWhiteSpace(url) && !candidates.Contains(url, StringComparer.OrdinalIgnoreCase))
+            {
+                candidates.Add(url);
+            }
+        }
+
+        record.PosterCandidates.ForEach(Add);
+        Add(record.PosterUrl);
+        if (record.Source == FaneditSource.Mrdb)
+        {
+            foreach (var url in MrdbParser.StandardPosterUrls(record.Id))
+            {
+                Add(url);
+            }
+        }
+
+        if (candidates.Count <= 1)
+        {
+            return candidates.Select(u => new PosterOption(u, 0, 0)).ToList();
+        }
+
+        var options = new List<PosterOption>();
+        foreach (var url in candidates)
+        {
+            var option = await MeasureAsync(url, cancellationToken).ConfigureAwait(false);
+            if (option is not null)
+            {
+                options.Add(option);
+            }
+        }
+
+        return options
+            .OrderByDescending(o => (long)o.Width * o.Height)
+            .ThenBy(o => o.Url.Contains("/mi/", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ToList();
+    }
+
+    private async Task<PosterOption?> MeasureAsync(string url, CancellationToken cancellationToken)
+    {
+        if (_posterSizes.TryGetValue(url, out var cached) && DateTime.UtcNow - cached.Checked < TimeSpan.FromDays(1))
+        {
+            return cached.Option;
+        }
+
+        PosterOption? option = null;
+        try
+        {
+            using var response = await _client.GetImageAsync(url, cancellationToken).ConfigureAwait(false);
+            var type = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
+            if (response.IsSuccessStatusCode && type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                option = ImageSize.TryRead(bytes, out var w, out var h) ? new PosterOption(url, w, h) : new PosterOption(url, 0, 0);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Fanedit Metadata: could not measure poster {Url}", url);
+            return null;
+        }
+
+        _posterSizes[url] = (DateTime.UtcNow, option);
+        return option;
+    }
 
     /// <summary>
     /// Works out which site a page is from and parses it. Used for pages imported from the

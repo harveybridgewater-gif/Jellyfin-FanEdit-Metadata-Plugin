@@ -38,21 +38,22 @@ public abstract class FaneditImageProvider : IRemoteImageProvider, IHasOrder
         }
 
         var record = await _service.GetRecordAsync(Source, id, cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(record?.PosterUrl))
+        if (record is null)
         {
             return Enumerable.Empty<RemoteImageInfo>();
         }
 
-        return new[]
+        // Largest first, so automatic refreshes take the sharpest poster.
+        var options = await _service.GetPosterOptionsAsync(record, cancellationToken).ConfigureAwait(false);
+        return options.Select(o => new RemoteImageInfo
         {
-            new RemoteImageInfo
-            {
-                ProviderName = Name,
-                Url = record.PosterUrl,
-                Type = ImageType.Primary,
-                Language = "en",
-            },
-        };
+            ProviderName = Name,
+            Url = o.Url,
+            Type = ImageType.Primary,
+            Language = "en",
+            Width = o.Width > 0 ? o.Width : null,
+            Height = o.Height > 0 ? o.Height : null,
+        }).ToList();
     }
 
     public Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken) =>

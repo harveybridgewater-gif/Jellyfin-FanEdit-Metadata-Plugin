@@ -217,17 +217,18 @@ public class FaneditController : ControllerBase
         await _libraryManager.UpdatePeopleAsync(movie, existing, cancellationToken).ConfigureAwait(false);
 
         var message = $"Applied \"{record.Title}\" to {movie.Name}.";
-        if (!string.IsNullOrWhiteSpace(record.PosterUrl))
+        var poster = (await _service.GetPosterOptionsAsync(record, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        if (poster is not null)
         {
             try
             {
-                await _providerManager.SaveImage(movie, record.PosterUrl, ImageType.Primary, null, cancellationToken).ConfigureAwait(false);
+                await _providerManager.SaveImage(movie, poster.Url, ImageType.Primary, null, cancellationToken).ConfigureAwait(false);
                 await movie.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, cancellationToken).ConfigureAwait(false);
-                message += " Poster updated.";
+                message += poster.Width > 0 ? $" Poster updated ({poster.Width}×{poster.Height})." : " Poster updated.";
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.IO.IOException)
             {
-                _logger.LogWarning(ex, "Fanedit Metadata: poster download failed for {Url}", record.PosterUrl);
+                _logger.LogWarning(ex, "Fanedit Metadata: poster download failed for {Url}", poster.Url);
                 message += " The poster could not be downloaded.";
             }
         }

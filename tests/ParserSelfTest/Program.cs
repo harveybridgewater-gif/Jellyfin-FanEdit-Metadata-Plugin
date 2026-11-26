@@ -148,6 +148,10 @@ foreach (var file in new[] { "mrdb-detail-t2.html", "mrdb-detail-t2.raw.html" })
     Check("rating", t2.UserRating, 6.2);
     Check("imdb", t2.OriginalImdbId, "tt0103064");
     Check("poster", t2.PosterUrl, "https://moviesremastered.com/images/10568-posterart.jpg");
+    Console.WriteLine("  poster candidates: " + string.Join(" | ", t2.PosterCandidates));
+    CheckTrue("poster candidates include og:image", t2.PosterCandidates.Contains("https://moviesremastered.com/images/10568-posterart.jpg"));
+    CheckTrue("poster candidates have no query strings", t2.PosterCandidates.All(u => !u.Contains('?', StringComparison.Ordinal)));
+    CheckTrue("poster candidates are this id only", t2.PosterCandidates.All(u => u.Contains("/10568-", StringComparison.Ordinal)));
     CheckTrue("synopsis", t2.Synopsis?.StartsWith("What if Terminator 2 was a smaller scale", StringComparison.Ordinal) == true, Short(t2.Synopsis));
     CheckTrue("synopsis keeps line", t2.Synopsis?.Contains("like Terminator 1?\nThis edit", StringComparison.Ordinal) == true, Short(t2.Synopsis));
     Check("intention", t2.Intention, "Makes T2 into an 80's horror flick.");
@@ -214,6 +218,45 @@ Check("clean id tag", ValueParsers.CleanSearchTitle("Predator 2 Refined [ifdbid-
 Check("clean dots", ValueParsers.CleanSearchTitle("Alien.3.The.Legacy.Cut.(2025)", out var y2), "Alien 3 The Legacy Cut");
 Check("clean dots year", y2, 2025);
 Check("clean keeps colon", ValueParsers.CleanSearchTitle("Star Wars: Sands of Time", out _), "Star Wars: Sands of Time");
+
+// ---------- image header sizes ----------
+Console.WriteLine("Image sizes");
+byte[] png = new byte[33];
+new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0x0A, 0x00, 0, 0, 0x0F, 0x18 }.CopyTo(png, 0);
+CheckTrue("png size", ImageSize.TryRead(png, out var pw, out var ph) && pw == 2560 && ph == 3864, $"{pw}x{ph}");
+
+// JPEG: SOI, an APP0 segment, then SOF2 (progressive) with height 430, width 286.
+byte[] jpg =
+{
+    0xFF, 0xD8,
+    0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+    0xFF, 0xC2, 0x00, 0x11, 0x08, 0x01, 0xAE, 0x01, 0x1E, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1,
+    0xFF, 0xD9,
+};
+CheckTrue("jpeg size", ImageSize.TryRead(jpg, out var jw, out var jh) && jw == 286 && jh == 430, $"{jw}x{jh}");
+CheckTrue("junk is not an image", !ImageSize.TryRead(System.Text.Encoding.ASCII.GetBytes("<!DOCTYPE html><html><body>404</body></html>"), out _, out _));
+
+// Live poster check against real files (opt-in: set FANEDIT_LIVE=1).
+if (Environment.GetEnvironmentVariable("FANEDIT_LIVE") == "1")
+{
+    Console.WriteLine("Live poster sizes (moviesremastered.com)");
+    using var http = new HttpClient();
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("JellyfinFaneditMetadata/selftest");
+    var expected = new Dictionary<string, string>
+    {
+        ["https://moviesremastered.com/images/12362-posterart.jpg"] = "2560x3864",
+        ["https://moviesremastered.com/images/mi/816-posterart.jpg"] = "286x430",
+        ["https://moviesremastered.com/images/816-posterart.jpg"] = "200x276",
+    };
+    foreach (var (url, size) in expected)
+    {
+        var bytes = await http.GetByteArrayAsync(url);
+        var ok = ImageSize.TryRead(bytes, out var w, out var h);
+        Console.WriteLine($"  {w}x{h} {url}");
+        CheckTrue("live " + url, ok && $"{w}x{h}" == size, $"got {w}x{h}, expected {size}");
+        await Task.Delay(1500);
+    }
+}
 
 Console.WriteLine(failures == 0 ? $"PASS ({checks} checks)" : $"FAILED {failures} of {checks} checks");
 return failures == 0 ? 0 : 1;

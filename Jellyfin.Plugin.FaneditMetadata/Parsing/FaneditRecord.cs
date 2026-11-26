@@ -61,6 +61,10 @@ public sealed class FaneditRecord
 
     public string? PosterUrl { get; set; }
 
+    /// <summary>Gets every poster file the page links to (MoviesRemastered has several sizes);
+    /// the best one is chosen by measuring them.</summary>
+    public List<string> PosterCandidates { get; } = new();
+
     /// <summary>Gets or sets the IMDb id of the original film, when the page links to it.</summary>
     public string? OriginalImdbId { get; set; }
 

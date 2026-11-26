@@ -11,7 +11,18 @@ public static partial class MrdbParser
 {
     public const string BaseUrl = "https://www.moviesremastered.com/";
 
+    private const string PosterHost = "https://moviesremastered.com/";
+
     public static string DetailUrl(string id) => $"{BaseUrl}movieinfo.php?id={Uri.EscapeDataString(id)}";
+
+    /// <summary>Gets the usual poster file names for an id, for records stored before the page's
+    /// own links were kept. Missing ones are skipped when measured.</summary>
+    public static IEnumerable<string> StandardPosterUrls(string id) => new[]
+    {
+        $"{PosterHost}images/{id}-posterart.jpg",
+        $"{PosterHost}images/{id}-hiresposterart.jpg",
+        $"{PosterHost}images/mi/{id}-posterart.jpg",
+    };
 
     public static string SearchUrl(string title, int page = 1) =>
         $"{BaseUrl}searchresults.php?searchtype=Title&searchterm={Uri.EscapeDataString(title)}" +
@@ -52,6 +63,25 @@ public static partial class MrdbParser
             // The hub's generic social image is not a poster.
             r.PosterUrl = null;
         }
+
+        // The page links up to three files of very different sizes: "ID-posterart" (anything from
+        // 200 px to the full original), "ID-hiresposterart" and "mi/ID-posterart" (a 286×430 copy).
+        var pattern = new Regex(@"images/(?:mi/)?" + Regex.Escape(id) + @"-(?:hires)?posterart\.(?:jpe?g|png|webp)", RegexOptions.IgnoreCase);
+        var links = doc.Descendants()
+            .SelectMany(e => new[] { e.Attr("src"), e.Attr("href"), e.Attr("content") })
+            .Where(v => !string.IsNullOrEmpty(v))
+            .Select(v => pattern.Match(v!))
+            .Where(m => m.Success)
+            .Select(m => PosterHost + m.Value);
+        foreach (var candidate in new[] { r.PosterUrl is null ? null : PosterHost + pattern.Match(r.PosterUrl).Value }.Concat(links))
+        {
+            if (!string.IsNullOrEmpty(candidate) && candidate != PosterHost && !r.PosterCandidates.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            {
+                r.PosterCandidates.Add(candidate);
+            }
+        }
+
+        r.PosterUrl ??= r.PosterCandidates.FirstOrDefault();
 
         r.Faneditors.AddRange(fields.GetList("Faneditor"));
         r.FaneditType = fields.Get("Fanedit Type");
