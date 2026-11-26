@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Fanedit Metadata</title>
+</head>
+<body>
+<div id="FaneditMetadataConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <style>
+        #FaneditMetadataConfigPage .fm-section { margin: 2em 0 1em; }
+        #FaneditMetadataConfigPage .fm-row { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; margin: .6em 0; }
+        #FaneditMetadataConfigPage .fm-status { margin: .4em 0 1em; padding: .6em .8em; border-radius: .3em; background: rgba(128,128,128,.12); white-space: pre-wrap; }
+        #FaneditMetadataConfigPage .fm-status.ok { background: rgba(82,181,75,.18); }
+        #FaneditMetadataConfigPage .fm-status.bad { background: rgba(204,51,51,.18); }
+        #FaneditMetadataConfigPage .fm-status:empty { display: none; }
+        #FaneditMetadataConfigPage table.fm-table { width: 100%; border-collapse: collapse; }
+        #FaneditMetadataConfigPage .fm-table td, #FaneditMetadataConfigPage .fm-table th { text-align: left; padding: .4em .5em; border-bottom: 1px solid rgba(128,128,128,.25); vertical-align: top; }
+        #FaneditMetadataConfigPage .fm-badge { font-size: .8em; padding: .1em .45em; border-radius: .3em; background: rgba(128,128,128,.25); }
+        #FaneditMetadataConfigPage .fm-drop { border: 2px dashed rgba(128,128,128,.5); border-radius: .4em; padding: 1.2em; text-align: center; cursor: pointer; }
+        #FaneditMetadataConfigPage .fm-drop.over { border-color: #00a4dc; }
+    </style>
+    <div data-role="content">
+        <div class="content-primary">
+            <h2 class="sectionTitle">Fanedit Metadata</h2>
+            <p>
+                Metadata and posters for fanedits from the <a is="emby-linkbutton" class="button-link" href="https://fanedit.org/ifdb/" target="_blank" rel="noopener">Internet Fanedit Database (IFDB)</a>
+                and <a is="emby-linkbutton" class="button-link" href="https://www.moviesremastered.com/hub.php" target="_blank" rel="noopener">MoviesRemastered</a>.
+                To match films by hand, or to pull IFDB pages through your browser, open the
+                <a is="emby-linkbutton" class="button-link" href="#/configurationpage?name=FaneditMatcher">Fanedit Matcher</a>.
+            </p>
+
+            <form id="FaneditMetadataConfigForm">
+                <h3 class="fm-section">Sources</h3>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="MrdbLiveFetch" />
+                        <span>Fetch MoviesRemastered pages from the server</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Searches and reads moviesremastered.com directly during metadata refreshes.</div>
+                </div>
+                <div class="fm-row">
+                    <button is="emby-button" type="button" class="raised emby-button" id="fmTestMrdb"><span>Test MoviesRemastered connection</span></button>
+                </div>
+                <div class="fm-status" id="fmTestMrdbResult"></div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="IfdbLiveFetch" />
+                        <span>Try to fetch IFDB pages from the server</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">
+                        fanedit.org is behind a Cloudflare browser check, which usually refuses servers. When it does, the plugin stops asking for 30 minutes and uses
+                        pages you have sent from your browser (Fanedit Matcher), uploaded below, or saved next to the film as <code>Film.ifdb.html</code> / <code>ifdb.html</code>.
+                    </div>
+                </div>
+                <div class="fm-row">
+                    <button is="emby-button" type="button" class="raised emby-button" id="fmTestIfdb"><span>Test IFDB connection</span></button>
+                </div>
+                <div class="fm-status" id="fmTestIfdbResult"></div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="RequestDelayMs" min="500" max="60000" step="100" label="Minimum gap between requests to one site (ms)" />
+                    <div class="fieldDescription">Keeps the load on these small community sites low. 2000 ms is a good default.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="CacheHours" min="1" max="8760" step="1" label="Reuse fetched pages for (hours)" />
+                    <div class="fieldDescription">Pages you import from your browser never expire; fetched pages are fetched again after this long.</div>
+                </div>
+
+                <h3 class="fm-section">Matching</h3>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="MinimumTitleSimilarity" min="0.5" max="1" step="0.01" label="How close a title must be for an automatic match (0.5 – 1)" />
+                    <div class="fieldDescription">
+                        1 means the titles must match exactly (ignoring case and punctuation). Automatic matching is skipped when an id is known: put <code>[ifdbid-30273]</code>
+                        or <code>[mrdbid-10568]</code> in the file or folder name, or set the id in the film's Edit Metadata / Identify dialog.
+                    </div>
+                </div>
+                <div class="checkboxContainer">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="IncludeUnapproved" />
+                        <span>Allow IFDB "Unapproved Fanedits" to match automatically</span>
+                    </label>
+                </div>
+
+                <h3 class="fm-section">What to show</h3>
+                <div class="checkboxContainer">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="OverviewIncludeIntention" />
+                        <span>Add the faneditor's intention to the overview</span>
+                    </label>
+                </div>
+                <div class="checkboxContainer">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="OverviewIncludeStats" />
+                        <span>Add runtime, time cut and time added to the overview</span>
+                    </label>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="OverviewIncludeChanges" />
+                        <span>Add the full change list to the overview</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Change lists can run to hundreds of lines.</div>
+                </div>
+                <div class="checkboxContainer">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="SetTagline" />
+                        <span>Set a tagline such as "FanFix by Nickshimmy23 · from Predator 2 (1990)"</span>
+                    </label>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="FaneditorAsDirector" />
+                        <span>Credit the faneditor as Director</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Jellyfin shows directors on the film's page. When off, faneditors are credited as Editor.</div>
+                </div>
+                <div class="checkboxContainer">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="UseOriginalYear" />
+                        <span>Use the original film's year instead of the fanedit's release year</span>
+                    </label>
+                </div>
+                <div class="checkboxContainer">
+                    <label class="emby-checkbox-label">
+                        <input is="emby-checkbox" type="checkbox" id="AddTags" />
+                        <span>Add tags: "Fanedit", fanedit type, franchise and awards</span>
+                    </label>
+                </div>
+
+                <div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                </div>
+            </form>
+
+            <h3 class="fm-section">Upload saved pages</h3>
+            <p>
+                Save a fanedit's page from your browser (Ctrl+S, "Webpage, HTML only" is enough) and drop the files here. They are stored on the server and used
+                for any film whose title or id matches. Both IFDB and MoviesRemastered pages work.
+            </p>
+            <div class="fm-drop" id="fmDrop">Drop .html files here, or click to choose</div>
+            <input type="file" id="fmFiles" accept=".html,.htm,text/html" multiple style="display:none" />
+            <div class="fm-status" id="fmUploadResult"></div>
+
+            <h3 class="fm-section">Stored pages</h3>
+            <div class="fm-row">
+                <button is="emby-button" type="button" class="raised emby-button" id="fmRefreshRecords"><span>Refresh list</span></button>
+            </div>
+            <table class="fm-table">
+                <thead><tr><th>Title</th><th>Faneditor</th><th>Source</th><th>Saved</th><th></th></tr></thead>
+                <tbody id="fmRecords"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'fe990eca-e830-4ebd-a624-f74ab6ad613f';
+            var page = document.querySelector('#FaneditMetadataConfigPage');
+            var checkboxes = ['IfdbLiveFetch', 'MrdbLiveFetch', 'IncludeUnapproved', 'OverviewIncludeIntention', 'OverviewIncludeStats',
+                'OverviewIncludeChanges', 'SetTagline', 'FaneditorAsDirector', 'UseOriginalYear', 'AddTags'];
+            var numbers = ['RequestDelayMs', 'CacheHours', 'MinimumTitleSimilarity'];
+
+            function $(sel) { return page.querySelector(sel); }
+            function pick(o, name) { return o == null ? undefined : (o[name] !== undefined ? o[name] : o[name.charAt(0).toLowerCase() + name.slice(1)]); }
+            function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+            function status(el, text, ok) { el.textContent = text; el.className = 'fm-status' + (ok === true ? ' ok' : ok === false ? ' bad' : ''); }
+
+            function api(method, path, query, body) {
+                var options = { type: method, url: ApiClient.getUrl(path, query || {}), dataType: 'json' };
+                if (body !== undefined) { options.data = JSON.stringify(body); options.contentType = 'application/json'; }
+                return ApiClient.ajax(options).catch(function (err) {
+                    if (err && typeof err.json === 'function') {
+                        return err.json().then(function (j) { throw new Error(pick(j, 'Error') || pick(j, 'Title') || ('HTTP ' + err.status)); },
+                            function () { throw new Error('HTTP ' + err.status); });
+                    }
+                    throw err instanceof Error ? err : new Error(String(err));
+                });
+            }
+
+            function load() {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checkboxes.forEach(function (id) { $('#' + id).checked = !!config[id]; });
+                    numbers.forEach(function (id) { $('#' + id).value = config[id]; });
+                    Dashboard.hideLoadingMsg();
+                });
+                loadRecords();
+            }
+
+            function test(source, out) {
+                status(out, 'Testing…');
+                api('GET', 'FaneditMetadata/Test', { source: source }).then(function (r) {
+                    status(out, pick(r, 'Message'), !!pick(r, 'Ok'));
+                }, function (e) { status(out, e.message, false); });
+            }
+
+            function loadRecords() {
+                api('GET', 'FaneditMetadata/Records').then(function (rows) {
+                    var body = $('#fmRecords');
+                    if (!rows.length) { body.innerHTML = '<tr><td colspan="5">Nothing stored yet.</td></tr>'; return; }
+                    body.innerHTML = rows.map(function (r) {
+                        var source = pick(r, 'Source'), id = pick(r, 'Id');
+                        return '<tr><td><a href="' + esc(pick(r, 'Url')) + '" target="_blank" rel="noopener">' + esc(pick(r, 'Title')) + '</a></td>' +
+                            '<td>' + esc(pick(r, 'Faneditor') || '') + '</td>' +
+                            '<td>' + esc(source === 'Ifdb' ? 'IFDB' : 'MoviesRemastered') + ' ' + esc(id) + (pick(r, 'Imported') ? ' <span class="fm-badge">imported</span>' : '') + '</td>' +
+                            '<td>' + esc(new Date(pick(r, 'SavedUtc')).toLocaleDateString()) + '</td>' +
+                            '<td><button is="emby-button" type="button" class="emby-button fm-del" data-source="' + esc(source) + '" data-id="' + esc(id) + '">Delete</button></td></tr>';
+                    }).join('');
+                }, function (e) { $('#fmRecords').innerHTML = '<tr><td colspan="5">' + esc(e.message) + '</td></tr>'; });
+            }
+
+            function upload(files) {
+                var out = $('#fmUploadResult');
+                var list = Array.prototype.slice.call(files);
+                if (!list.length) { return; }
+                var lines = [];
+                status(out, 'Reading ' + list.length + ' file(s)…');
+                list.reduce(function (chain, file) {
+                    return chain.then(function () {
+                        return file.text().then(function (html) {
+                            return api('POST', 'FaneditMetadata/Import', null, { Html: html, Url: null, ItemId: null });
+                        }).then(function (r) {
+                            var rec = pick(r, 'Record');
+                            lines.push('✔ ' + file.name + ' → ' + pick(rec, 'Title'));
+                        }, function (e) { lines.push('✘ ' + file.name + ': ' + e.message); })
+                            .then(function () { status(out, lines.join('\n')); });
+                    });
+                }, Promise.resolve()).then(function () {
+                    var failed = lines.some(function (l) { return l.charAt(0) === '✘'; });
+                    status(out, lines.join('\n'), !failed);
+                    loadRecords();
+                });
+            }
+
+            page.addEventListener('pageshow', load);
+
+            $('#FaneditMetadataConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    checkboxes.forEach(function (id) { config[id] = $('#' + id).checked; });
+                    config.RequestDelayMs = Math.max(500, parseInt($('#RequestDelayMs').value, 10) || 2000);
+                    config.CacheHours = Math.max(1, parseInt($('#CacheHours').value, 10) || 168);
+                    var sim = parseFloat($('#MinimumTitleSimilarity').value);
+                    config.MinimumTitleSimilarity = isNaN(sim) ? 0.85 : Math.min(1, Math.max(0.5, sim));
+                    ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                });
+                return false;
+            });
+
+            $('#fmTestIfdb').addEventListener('click', function () { test('Ifdb', $('#fmTestIfdbResult')); });
+            $('#fmTestMrdb').addEventListener('click', function () { test('Mrdb', $('#fmTestMrdbResult')); });
+            $('#fmRefreshRecords').addEventListener('click', loadRecords);
+
+            var drop = $('#fmDrop'), input = $('#fmFiles');
+            drop.addEventListener('click', function () { input.click(); });
+            input.addEventListener('change', function () { upload(input.files); input.value = ''; });
+            drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
+            drop.addEventListener('dragleave', function () { drop.classList.remove('over'); });
+            drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); });
+
+            $('#fmRecords').addEventListener('click', function (e) {
+                var btn = e.target.closest('.fm-del');
+                if (!btn) { return; }
+                api('DELETE', 'FaneditMetadata/Records/' + encodeURIComponent(btn.dataset.source) + '/' + encodeURIComponent(btn.dataset.id))
+                    .then(loadRecords, loadRecords);
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

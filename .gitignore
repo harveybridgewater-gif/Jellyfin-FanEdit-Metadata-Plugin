@@ -1,0 +1,20 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+release/
+*.zip
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Third-party pages used by the self-test (see samples/README.md)
+samples/*.html
+samples/*_files/
+
+# OS
+.DS_Store
+Thumbs.db
